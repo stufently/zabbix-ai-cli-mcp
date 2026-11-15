@@ -112,6 +112,9 @@ func (s *Service) ApplyPlan(ctx context.Context, plan *safety.Plan) (any, error)
 	}
 
 	var result json.RawMessage
+	if err := s.requireAPIMethod(ctx, method); err != nil {
+		return nil, err
+	}
 	// A write is never retried: after a transport failure there is no way to
 	// know whether Zabbix already applied it.
 	if err := s.client.Call(ctx, method, params, &result); err != nil {

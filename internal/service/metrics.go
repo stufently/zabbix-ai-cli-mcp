@@ -24,17 +24,21 @@ const (
 )
 
 type wireItem struct {
-	ItemID    string `json:"itemid"`
-	HostID    string `json:"hostid"`
-	Name      string `json:"name"`
-	Key       string `json:"key_"`
-	ValueType string `json:"value_type"`
-	Units     string `json:"units"`
-	Delay     string `json:"delay"`
-	Status    string `json:"status"`
-	State     string `json:"state"`
-	Error     string `json:"error"`
-	Type      string `json:"type"`
+	ItemID        string `json:"itemid"`
+	HostID        string `json:"hostid"`
+	Name          string `json:"name"`
+	Key           string `json:"key_"`
+	ValueType     string `json:"value_type"`
+	Units         string `json:"units"`
+	Delay         string `json:"delay"`
+	Status        string `json:"status"`
+	State         string `json:"state"`
+	Error         string `json:"error"`
+	Type          string `json:"type"`
+	Preprocessing []struct {
+		Type   string `json:"type"`
+		Params string `json:"params"`
+	} `json:"preprocessing"`
 }
 
 var itemOutputFields = []string{
@@ -74,15 +78,40 @@ func (w wireItem) toItem() Item {
 // fixed interval. Trapper and dependent items arrive when something else sends
 // or computes them, so silence from one is not evidence of a fault.
 func (w wireItem) collectsOnSchedule() bool {
+	return w.historyInterval() > 0
+}
+
+func (w wireItem) historyInterval() time.Duration {
 	switch w.Type {
 	case "2", "18": // Zabbix trapper, dependent item
-		return false
+		return 0
 	}
-	switch strings.TrimSpace(w.Delay) {
-	case "", "0", "0s":
-		return false
+	if w.Type == "7" {
+		// These keys emit matching events, including when output changes the
+		// value type. log.count/logrt.count instead report periodic counts.
+		for _, prefix := range []string{"log[", "logrt[", "eventlog[", "mqtt.get["} {
+			if strings.HasPrefix(w.Key, prefix) {
+				return 0
+			}
+		}
 	}
-	return true
+	interval := collectionInterval(w.Delay)
+	if interval <= 0 {
+		return 0
+	}
+	for _, step := range w.Preprocessing {
+		switch step.Type {
+		case "19": // Discard unchanged: no bound on silence.
+			return 0
+		case "20": // Discard unchanged with heartbeat.
+			heartbeat := collectionInterval(step.Params)
+			if heartbeat <= 0 {
+				return 0
+			}
+			interval = max(interval, heartbeat)
+		}
+	}
+	return interval
 }
 
 // Value is one observation of an item.
@@ -127,10 +156,11 @@ func (s *Service) resolveItems(ctx context.Context, hostID string, q ItemQuery) 
 		limit = defaultItemLimit
 	}
 	params := map[string]any{
-		"output":    itemOutputFields,
-		"hostids":   []string{hostID},
-		"sortfield": "name",
-		"limit":     limit + 1,
+		"output":              itemOutputFields,
+		"hostids":             []string{hostID},
+		"sortfield":           "name",
+		"limit":               limit + 1,
+		"selectPreprocessing": []string{"type", "params"},
 	}
 	applySearch(params, q.Search, "name", "key_")
 	if q.EnabledOnly {
@@ -183,11 +213,6 @@ func (s *Service) latestForItems(ctx context.Context, items []wireItem) ([]Value
 	for i, w := range items {
 		i, w := i, w
 		values[i] = Value{Item: w.toItem(), NoData: true}
-		if w.ValueType == valueTypeBinary {
-			values[i].Value = "(binary)"
-			values[i].NoData = false
-			continue
-		}
 		tasks = append(tasks, task{
 			name: w.Key,
 			run: func(ctx context.Context) error {
@@ -245,40 +270,52 @@ func (s *Service) latestPoint(ctx context.Context, w wireItem) (*Value, error) {
 		"time_from": time.Now().Add(-noDataLookback).Unix(),
 	}
 	var rows []wireHistory
+	if w.ValueType == valueTypeBinary {
+		params["output"] = []string{"itemid", "clock", "ns"}
+	}
 	if err := s.client.CallIdempotent(ctx, "history.get", params, &rows); err != nil {
 		return nil, errs.FromAPI(err)
 	}
 	v := Value{Item: w.toItem()}
 	if len(rows) == 0 {
 		v.NoData = true
-		v.Stale = w.collectsOnSchedule()
+		interval := w.historyInterval()
+		v.Stale = interval > 0 && noDataLookback/3 >= interval
 		return &v, nil
 	}
 	row := rows[0]
 	ts := unixToTime(row.Clock)
 	v.Raw = output.Sanitise(row.Value)
 	v.Value = FormatValue(row.Value, w.Units, w.ValueType)
+	if w.ValueType == valueTypeBinary {
+		v.Raw = ""
+		v.Value = "(binary)"
+	}
 	v.Timestamp = rfc3339(ts)
 	if !ts.IsZero() {
 		age := time.Since(ts)
 		v.AgeSeconds = int64(age.Seconds())
 		v.Age = HumanDuration(age)
-		v.Stale = w.collectsOnSchedule() && age > 3*collectionInterval(w.Delay)
+		interval := w.historyInterval()
+		v.Stale = interval > 0 && age/3 > interval
 	}
 	return &v, nil
 }
 
 // collectionInterval reads an item's update interval. Flexible and scheduling
-// intervals are not parsed; they fall back to a conservative hour so that a
-// complex schedule is never reported as stale on this evidence alone.
+// intervals and unresolved macros have no provable fixed interval. Return zero
+// rather than inventing a deadline and reporting healthy monitoring as stale.
 func collectionInterval(delay string) time.Duration {
 	delay = strings.TrimSpace(delay)
-	if delay == "" || strings.ContainsAny(delay, ";/") {
-		return time.Hour
+	if delay == "" || strings.ContainsAny(delay, ";/{}") {
+		return 0
+	}
+	if strings.Trim(delay, "0123456789") == "" {
+		delay += "s"
 	}
 	d, err := ParseWindow(delay)
 	if err != nil || d <= 0 {
-		return time.Hour
+		return 0
 	}
 	return d
 }
@@ -353,9 +390,6 @@ func (s *Service) History(ctx context.Context, q HistoryQuery) (Host, []Series, 
 	for i, w := range items {
 		i, w := i, w
 		series[i] = Series{Item: w.toItem(), Points: []Point{}}
-		if w.ValueType == valueTypeBinary {
-			continue
-		}
 		tasks = append(tasks, task{
 			name: w.Key,
 			run: func(ctx context.Context) error {
@@ -388,6 +422,9 @@ func (s *Service) historyFor(ctx context.Context, w wireItem, window time.Durati
 		"limit":     limit + 1,
 	}
 	var rows []wireHistory
+	if w.ValueType == valueTypeBinary {
+		params["output"] = []string{"itemid", "clock", "ns"}
+	}
 	if err := s.client.CallIdempotent(ctx, "history.get", params, &rows); err != nil {
 		return nil, false, errs.FromAPI(err)
 	}
@@ -396,11 +433,16 @@ func (s *Service) historyFor(ctx context.Context, w wireItem, window time.Durati
 	sort.SliceStable(kept, func(i, j int) bool { return atoi64(kept[i].Clock) < atoi64(kept[j].Clock) })
 	points := make([]Point, 0, len(kept))
 	for _, r := range kept {
-		points = append(points, Point{
+		point := Point{
 			Timestamp: rfc3339(unixToTime(r.Clock)),
 			Value:     FormatValue(r.Value, w.Units, w.ValueType),
 			Raw:       output.Sanitise(r.Value),
-		})
+		}
+		if w.ValueType == valueTypeBinary {
+			point.Raw = ""
+			point.Value = "(binary)"
+		}
+		points = append(points, point)
 	}
 	return points, truncated, nil
 }

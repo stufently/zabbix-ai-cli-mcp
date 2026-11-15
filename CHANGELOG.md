@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Fixed — 2026-11-15
+
+- Mask known credential fields and named header/webhook parameters in raw API
+  results and plan previews while preserving actual write parameters.
+
+- Zabbix 8 compatibility: reject removed mass-update and host-interface write
+  methods with replacement guidance; refresh the version at planning and
+  execution so a cached version or an old plan cannot bypass that check.
+- Correct Script/Browser type IDs to 21/22, permit SNMP type 20, and refuse
+  unknown item types and `system.run` keys. Agent writes must include `key_`;
+  see [the security policy](docs/security.md).
+- Freshness respects discard-unchanged preprocessing, heartbeat intervals and
+  intervals expressed as bare seconds. Unresolved/custom schedules no longer
+  produce invented stale deadlines. Event-driven log/MQTT keys are excluded while
+  periodic log counters remain checked; a bounded history search does not
+  claim a longer heartbeat is overdue.
+- Read binary history timestamps without fetching binary payloads, rather than
+  inventing healthy freshness or returning an empty series. Cover JSON history
+  type 6 and the Zabbix 7.4-to-8.0 upgrade boundary with regression tests.
+
 ## [0.5.1] — 2026-11-10
 
 ### Fixed

@@ -1,5 +1,18 @@
 # Work log
 
+## COMPLETED — 2026-11-15 — Zabbix 8 review and compatibility
+
+Clean main branch pulled with --ff-only before changes. Official 8.0 API and
+item/history documentation checked. New regressions reproduced before fixes.
+Docker make test/race/vet/lint/build/stamp-check passed; lint reported 0 issues.
+Console Claude reviewed the implementation, follow-up fixes and redaction delta;
+no blockers remain. Final Docker image successfully read apiinfo.version 8.0.0
+from production; freshness smoke passed against a live heartbeat-driven item.
+The configured Codex command uses the rebuilt repository executable. Claude's
+Docker entry will be pinned to the tested local build after this commit; already
+connected clients need a reconnect to load the new executable. No credentials,
+dependency pins, public release tags or write permissions were changed.
+
 ## COMPLETED — 2026-10-10 — promo-mcp: tool guidance and .mcpb bundles
 
 Tool descriptions now say when to call each tool, every tool has explicit

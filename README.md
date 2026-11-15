@@ -542,7 +542,9 @@ client.
 ### Which Zabbix versions are supported?
 
 Zabbix 6.4 and newer, because bearer-token authentication arrived in 6.4.
-Developed and tested against Zabbix 7.4.
+Developed against Zabbix 7.4 and verified against Zabbix 8.0. Removed API
+methods fail with a replacement suggestion before planning or applying;
+legacy payloads are not silently rewritten. See [the changelog](CHANGELOG.md).
 
 ### Do I need Go installed?
 

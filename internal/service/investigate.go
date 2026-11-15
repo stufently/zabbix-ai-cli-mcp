@@ -164,7 +164,7 @@ func (s *Service) assessItems(ctx context.Context, inv *Investigation, items []w
 			}
 			continue
 		}
-		if w.collectsOnSchedule() && w.ValueType != valueTypeBinary {
+		if w.collectsOnSchedule() {
 			scheduled = append(scheduled, w)
 		}
 	}
@@ -207,7 +207,7 @@ func (s *Service) assessItems(ctx context.Context, inv *Investigation, items []w
 	}
 	var newest int64 = -1
 	for _, v := range values {
-		if v.NoData || v.Stale {
+		if v.Stale {
 			inv.Status.StaleItems++
 			if len(inv.NoData) < 20 {
 				inv.NoData = append(inv.NoData, v)

@@ -36,13 +36,16 @@ func New(client *api.Client) *Service { return &Service{client: client} }
 // Client exposes the underlying API client for the raw escape hatch.
 func (s *Service) Client() *api.Client { return s.client }
 
-// Version returns the connected server's API version, fetched once per
-// process. apiinfo.version requires no authentication, which makes it a safe
-// connectivity probe.
+// Version returns the cached API version. Compatibility-sensitive writes
+// refresh it separately so saved plans cannot outlive an API upgrade.
 func (s *Service) Version(ctx context.Context) (zbx.Version, error) {
+	return s.apiVersion(ctx, false)
+}
+
+func (s *Service) apiVersion(ctx context.Context, refresh bool) (zbx.Version, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.version != nil {
+	if s.version != nil && !refresh {
 		return *s.version, nil
 	}
 	var raw string

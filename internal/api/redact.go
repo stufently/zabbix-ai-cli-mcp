@@ -23,13 +23,20 @@ var sensitiveKeys = map[string]bool{
 	// SNMP community strings are shared credentials that Zabbix keeps in
 	// ordinary configuration fields, and a secret macro's value arrives under
 	// the same plain name as any other.
-	"community":      true,
-	"snmp_community": true,
-	"http_password":  true,
-	"webhook_secret": true,
-	"client_secret":  true,
-	"bind_password":  true,
-	"api_token":      true,
+	"community":           true,
+	"snmp_community":      true,
+	"http_password":       true,
+	"webhook_secret":      true,
+	"client_secret":       true,
+	"bind_password":       true,
+	"api_token":           true,
+	"authorization":       true,
+	"proxy-authorization": true,
+	"api_key":             true,
+	"apikey":              true,
+	"x-api-key":           true,
+	"authpassphrase":      true,
+	"privpassphrase":      true,
 }
 
 // redactBody prepares a request body for debug logging. Values of sensitive
@@ -57,6 +64,11 @@ func redactBody(body []byte) string {
 func redactValue(v any) {
 	switch t := v.(type) {
 	case map[string]any:
+		if name, ok := t["name"].(string); ok && isSensitive(name) {
+			if _, exists := t["value"]; exists {
+				t["value"] = Redacted
+			}
+		}
 		for k, child := range t {
 			if isSensitive(k) {
 				t[k] = Redacted
@@ -72,17 +84,17 @@ func redactValue(v any) {
 }
 
 func isSensitive(key string) bool {
-	k := strings.ToLower(key)
+	k := strings.ToLower(strings.TrimSpace(key))
 	if sensitiveKeys[k] {
 		return true
 	}
 	return strings.Contains(k, "password") || strings.Contains(k, "secret") ||
-		strings.HasSuffix(k, "_token") || k == "apitoken"
+		strings.HasSuffix(k, "token")
 }
 
 // Redact returns a deep copy of v with the value of every sensitive field
-// replaced. It is used for the audit log, which records what was done without
-// recording a credential that was passed along the way.
+// replaced, including credential-bearing name/value parameters. It protects
+// audit logs and user-facing raw API results without changing actual requests.
 func Redact(v any) any {
 	data, err := json.Marshal(v)
 	if err != nil {

@@ -1,12 +1,9 @@
 // Package safety implements the boundary between an agent's intent and a
 // change to Zabbix.
 //
-// The model has one rule: nothing that writes executes on the same call that
-// requested it. A CLI user confirms with --apply, because a human typed the
-// command. An MCP client cannot confirm at all; it receives a plan identifier
-// and the change happens only when a person runs `zabbix-ai-cli-mcp approve`.
-// A confirmation token carried inside the MCP channel would be approved by the
-// same model that asked for it, which is why one is not offered.
+// Writes are classified, planned and audited. Profiles with allow_write may
+// apply a permitted change directly; disabling it requires operator approval.
+// Risk and scope checks apply to both paths and are rechecked when applying.
 package safety
 
 import (

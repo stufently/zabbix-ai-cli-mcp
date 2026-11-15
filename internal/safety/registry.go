@@ -140,18 +140,22 @@ var executableObjects = map[string]string{
 // makes the server fetch something of the author's choosing. The numbers are
 // Zabbix's own, from the `type` field of the item object.
 //
-// Everything else — agent, agent (active), trapper, internal, simple check,
+// Reviewed ordinary types — agent, agent (active), trapper, internal, simple check,
 // SNMP, calculated, dependent, JMX, IPMI — reads a value that something else
-// already produces, and is the whole point of letting items be written here.
+// already produces. Agent keys still need checking for system.run.
+// Type IDs: https://www.zabbix.com/documentation/8.0/en/manual/api/reference/item/object
 var executableItemTypes = map[int]string{
 	10: "an external check item runs a script on the Zabbix server for every collection",
 	11: "a database monitor item runs SQL of the author's choosing",
 	13: "an SSH agent item runs a command on the monitored host",
 	14: "a Telnet agent item runs a command on the monitored host",
 	19: "an HTTP agent item makes the Zabbix server issue requests of the author's choosing",
-	20: "a script item runs JavaScript on the Zabbix server",
-	21: "a browser item drives a headless browser from the Zabbix server",
+	21: "a script item runs JavaScript on the Zabbix server",
+	22: "a browser item drives a headless browser from the Zabbix server",
 }
+
+// Unknown future types need a review before they may be written.
+var ordinaryItemTypes = map[int]bool{0: true, 2: true, 3: true, 5: true, 7: true, 9: true, 12: true, 15: true, 16: true, 17: true, 18: true, 20: true, 24: true}
 
 // ClassifyCall is ClassifyMethod plus what the call actually carries.
 //
@@ -232,6 +236,17 @@ func refuseItemWrite(action string, params any) string {
 		}
 		if reason, executable := executableItemTypes[itemType]; executable {
 			return fmt.Sprintf("item type %d is refused: %s", itemType, reason)
+		}
+		if !ordinaryItemTypes[itemType] {
+			return fmt.Sprintf("item type %d is not in the reviewed item type registry", itemType)
+		}
+		key, _ := obj["key_"].(string)
+		key = strings.TrimSpace(key)
+		if key == "system.run" || strings.HasPrefix(key, "system.run[") {
+			return "system.run executes commands on the agent and cannot be created or edited here"
+		}
+		if (itemType == 0 || itemType == 7) && key == "" {
+			return "agent item writes must state `key_` explicitly so that a stored system.run command cannot be enabled by changing its type"
 		}
 	}
 	return ""

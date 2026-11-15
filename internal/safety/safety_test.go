@@ -475,7 +475,7 @@ func TestClassifyCallItemType(t *testing.T) {
 		{"dependent", "item.create", obj(`{"hostid":"1","key_":"a","type":18}`), true},
 		// Zabbix hands numbers back as strings, and callers copy them back in.
 		{"type as string", "item.create", obj(`{"hostid":"1","key_":"a","type":"7"}`), true},
-		{"list of ordinary items", "item.create", obj(`[{"type":7},{"type":0}]`), true},
+		{"list of ordinary items", "item.create", obj(`[{"type":7,"key_":"agent.ping"},{"type":0,"key_":"system.uptime"}]`), true},
 
 		// The types that execute something on every collection.
 		{"external check", "item.create", obj(`{"type":10}`), false},
@@ -483,20 +483,20 @@ func TestClassifyCallItemType(t *testing.T) {
 		{"ssh", "item.create", obj(`{"type":13}`), false},
 		{"telnet", "item.create", obj(`{"type":14}`), false},
 		{"http agent", "item.create", obj(`{"type":19}`), false},
-		{"script", "item.create", obj(`{"type":20}`), false},
-		{"browser", "item.create", obj(`{"type":21}`), false},
-		{"script as string", "item.create", obj(`{"type":"20"}`), false},
+		{"script", "item.create", obj(`{"type":21}`), false},
+		{"browser", "item.create", obj(`{"type":22}`), false},
+		{"script as string", "item.create", obj(`{"type":"21"}`), false},
 		// One bad entry in a batch refuses the batch, not just that entry.
-		{"script hidden in a list", "item.create", obj(`[{"type":7},{"type":20}]`), false},
+		{"script hidden in a list", "item.create", obj(`[{"type":7,"key_":"agent.ping"},{"type":21}]`), false},
 
 		// A type nobody named cannot be shown to be harmless. On update the
 		// stored type stays as it is, and for a script item the params field is
 		// its code — so editing it unnamed would be editing code sight unseen.
 		{"create without type", "item.create", obj(`{"hostid":"1","key_":"a"}`), false},
 		{"update without type", "item.update", obj(`{"itemid":"1","params":"return 1"}`), false},
-		{"update with ordinary type", "item.update", obj(`{"itemid":"1","type":7,"delay":"5m"}`), true},
+		{"update with ordinary type", "item.update", obj(`{"itemid":"1","type":7,"key_":"agent.ping","delay":"5m"}`), true},
 		{"massupdate without type", "item.massupdate", obj(`{"itemids":["1"],"status":1}`), false},
-		{"massupdate with ordinary type", "item.massupdate", obj(`{"itemids":["1"],"type":0}`), true},
+		{"massupdate with ordinary type", "item.massupdate", obj(`{"itemids":["1"],"type":0,"key_":"agent.ping"}`), true},
 		{"type not a number", "item.create", obj(`{"type":"agent"}`), false},
 		{"params not an object", "item.create", obj(`"nonsense"`), false},
 		{"empty list", "item.create", obj(`[]`), false},
@@ -508,7 +508,7 @@ func TestClassifyCallItemType(t *testing.T) {
 
 		// Deleting executes nothing, and reading is unaffected.
 		{"delete", "item.delete", obj(`["1","2"]`), true},
-		{"get with a script filter", "item.get", obj(`{"filter":{"type":20}}`), true},
+		{"get with a script filter", "item.get", obj(`{"filter":{"type":21}}`), true},
 
 		// Objects other than item are untouched by the gate.
 		{"host update", "host.update", obj(`{"hostid":"1","status":1}`), true},

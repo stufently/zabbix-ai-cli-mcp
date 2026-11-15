@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/stufently/zabbix-ai-cli-mcp/internal/api"
 	"github.com/stufently/zabbix-ai-cli-mcp/internal/errs"
 	"github.com/stufently/zabbix-ai-cli-mcp/internal/safety"
 )
@@ -40,7 +41,7 @@ func (s *Service) RawRead(ctx context.Context, method string, params any) (*RawR
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		decoded = string(raw)
 	}
-	return &RawResult{Method: method, Risk: string(class.Risk), Result: decoded}, nil
+	return &RawResult{Method: method, Risk: string(class.Risk), Result: api.Redact(decoded)}, nil
 }
 
 // PlanRawCall describes a raw write without performing it.
@@ -52,6 +53,9 @@ func (s *Service) PlanRawCall(ctx context.Context, profile, method string, param
 	if class.Risk == safety.RiskRead {
 		return nil, errs.Usage("%s is a read method; it runs immediately and needs no plan", method)
 	}
+	if err := s.requireAPIMethod(ctx, method); err != nil {
+		return nil, err
+	}
 	if safety.LimitedUpdate(method) {
 		return s.planLimitedRawCall(ctx, profile, method, params, class)
 	}
@@ -62,7 +66,7 @@ func (s *Service) PlanRawCall(ctx context.Context, profile, method string, param
 	plan.Params = map[string]any{"method": method, "params": params}
 	plan.ImpactCount = countAffected(params)
 	plan.Summary = fmt.Sprintf("Call the Zabbix API method %s directly", method)
-	encoded, _ := json.Marshal(params)
+	encoded, _ := json.Marshal(api.Redact(params))
 	plan.Changes = []safety.Change{{Field: "parameters", After: truncateForDisplay(string(encoded))}}
 	if class.Risk == safety.RiskDestructive {
 		plan.RequiresConfirmName = method

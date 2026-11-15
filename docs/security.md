@@ -66,18 +66,31 @@ the most common reasons to reach for the escape hatch at all.
 
 So an item write is read before it is judged. These types are refused, because
 collecting them runs something: external check (10), database monitor (11), SSH
-agent (13), Telnet agent (14), HTTP agent (19), script (20) and browser (21).
-Everything else — agent, agent (active), trapper, internal, simple check, SNMP,
-calculated, dependent, JMX, IPMI — reads a value that something else already
-produces, and is allowed under the `configuration` scope.
+agent (13), Telnet agent (14), HTTP agent (19), script (21) and browser (22).
+The reviewed ordinary types include SNMP (20) and telemetry query (24).
+Unknown types are refused until reviewed. Ordinary item writes still require
+the `configuration` scope; agent-side UserParameters remain an additional
+trust boundary, not a command sandbox provided by this program.
 
-Three details follow from reading params rather than a method name, and each one
+JMX and simple checks are accepted network probes, including configurable JMX
+endpoints and VMware checks. Granting `configuration` therefore also grants
+network configuration authority; restrict the Java gateway and collector
+network separately when that reachability must be limited.
+
+Claimed plans are single-use, including failed attempts. A new plan is needed
+after a failure; verify the previous outcome before repeating a write.
+
+These details follow from reading params rather than a method name, and each one
 fails closed:
 
 - **A write must state `type` explicitly.** On update Zabbix keeps the stored
   type, and for a script or SSH item the `params` field *is* its code — editing
   it without naming the type would be editing code sight unseen. An omitted type
   is refused rather than assumed, on create and on update alike.
+- **Agent writes must also state `key_`.** `system.run` keys are refused for
+  every type, including trapper items that could later be converted to agent
+  items. An agent update without its key is refused because a stored command
+  key must not become executable through a type change.
 - **`item.copy` is refused.** It duplicates items this call never names, so their
   types are not in the params to check: one script item copied to twenty hosts
   would be twenty new executions the gate never saw.
@@ -167,3 +180,8 @@ workflow built it.
 ## Reporting a vulnerability
 
 See [SECURITY.md](../SECURITY.md).
+
+Raw API results and plan previews mask known credential fields, including SNMP
+passphrases and named Authorization/webhook token parameters. This is a field
+filter, not secret detection in arbitrary script bodies or free-form text.
+Actual writes retain their parameters; saved plans remain private local files.
