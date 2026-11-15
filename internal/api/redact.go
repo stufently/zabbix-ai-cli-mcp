@@ -31,10 +31,12 @@ var sensitiveKeys = map[string]bool{
 	"bind_password":       true,
 	"api_token":           true,
 	"authorization":       true,
-	"proxy-authorization": true,
+	"cookie":              true,
+	"set_cookie":          true,
+	"proxy_authorization": true,
 	"api_key":             true,
 	"apikey":              true,
-	"x-api-key":           true,
+	"x_api_key":           true,
 	"authpassphrase":      true,
 	"privpassphrase":      true,
 }
@@ -64,9 +66,18 @@ func redactBody(body []byte) string {
 func redactValue(v any) {
 	switch t := v.(type) {
 	case map[string]any:
-		if name, ok := t["name"].(string); ok && isSensitive(name) {
+		// Macro names need not reveal that their values hold credentials.
+		// Keep the same conservative policy as the macro-read prohibition.
+		if macro, ok := t["macro"].(string); ok && strings.HasPrefix(macro, "{$") {
 			if _, exists := t["value"]; exists {
 				t["value"] = Redacted
+			}
+		}
+		for _, field := range []string{"name"} {
+			if name, ok := t[field].(string); ok && isSensitive(name) {
+				if _, exists := t["value"]; exists {
+					t["value"] = Redacted
+				}
 			}
 		}
 		for k, child := range t {
@@ -84,11 +95,18 @@ func redactValue(v any) {
 }
 
 func isSensitive(key string) bool {
-	k := strings.ToLower(strings.TrimSpace(key))
+	k := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(key)), "-", "_")
+	if strings.HasPrefix(k, "{") && strings.HasSuffix(k, "}") {
+		k = strings.TrimPrefix(strings.TrimSuffix(k, "}"), "{")
+		k = strings.TrimPrefix(k, "$")
+		k, _, _ = strings.Cut(k, ":")
+	}
 	if sensitiveKeys[k] {
 		return true
 	}
 	return strings.Contains(k, "password") || strings.Contains(k, "secret") ||
+		strings.Contains(k, "passphrase") || strings.Contains(k, "private_key") ||
+		strings.Contains(k, "api_key") || strings.Contains(k, "psk") ||
 		strings.HasSuffix(k, "token")
 }
 

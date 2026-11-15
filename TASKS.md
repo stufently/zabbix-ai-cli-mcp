@@ -274,3 +274,8 @@ for, which makes it the piece most likely to be cited by both people and models.
 ## IN_PROGRESS
 
 Nothing.
+
+Follow-up redaction review additionally covered prefixed discovery/SAML fields,
+HTTP cookies and macro-name/value pairs. Added failing regressions first, then
+re-ran Docker test/race/vet/lint/build/stamp-check successfully. Registry still
+refuses usermacro.get/selectMacros; masking is defense in depth, not new access.

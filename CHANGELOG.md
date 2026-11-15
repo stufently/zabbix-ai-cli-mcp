@@ -5,7 +5,8 @@
 ### Fixed — 2026-11-15
 
 - Mask known credential fields and named header/webhook parameters in raw API
-  results and plan previews while preserving actual write parameters.
+  results and plan previews while preserving actual write parameters. Cover
+  prefixed discovery/SAML credentials, macro names and HTTP cookies too.
 
 - Zabbix 8 compatibility: reject removed mass-update and host-interface write
   methods with replacement guidance; refresh the version at planning and

@@ -38,7 +38,7 @@ func TestRawPlanPreviewRedactsButExecutionKeepsCredential(t *testing.T) {
 	srv := zbxtest.New(t, "8.0.0")
 	srv.Reply("host.update", map[string]any{"hostids": []string{"1"}})
 	svc := newService(t, srv)
-	params := map[string]any{"hostid": "1", "tls_psk": "synthetic-tls-credential"}
+	params := map[string]any{"hostid": "1", "tls_psk": "synthetic-tls-credential", "macros": []any{map[string]any{"macro": "{$DB_CONN}", "value": "synthetic-flagged", "type": "1"}, map[string]any{"macro": "{$API_TOKEN}", "value": "synthetic-token"}}}
 	plan, err := svc.PlanRawCall(context.Background(), "prod", "host.update", params)
 	if err != nil {
 		t.Fatal(err)
