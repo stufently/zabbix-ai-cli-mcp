@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed — 2026-12-03
+
+- Build the CLI, container and MCP bundle with Go 1.27.4 to fix the reachable
+  standard library vulnerability GO-2026-6859 in net/http.
+
 ### Fixed — 2026-11-15
 
 - Mask known credential fields and named header/webhook parameters in raw API

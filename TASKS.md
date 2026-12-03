@@ -1,5 +1,10 @@
 # Work log
 
+## 2026-12-03 — Go security check
+
+In Docker, govulncheck v1.10.0 reported one reachable finding on the previous
+toolchain and none after the patch. Formatting, vet, tests and race tests passed.
+
 ## COMPLETED — 2026-11-15 — Zabbix 8 review and compatibility
 
 Clean main branch pulled with --ff-only before changes. Official 8.0 API and
