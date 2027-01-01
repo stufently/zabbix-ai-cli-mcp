@@ -3,7 +3,7 @@
 # already-compiled binary instead. Keep the two in step.
 #
 # Build with the latest stable Go release.
-FROM golang:1.27.4-alpine AS build
+FROM golang:1.27.5-alpine AS build
 
 WORKDIR /src
 
